@@ -37,12 +37,19 @@ func (m *MainModel) screenKeys() string {
 		if m.modeFocus == briefingOptionCount && m.hasReferenceChoice() {
 			target = "reference"
 		}
-		return "[Tab/Shift+Tab] option  [Space] toggle  [←/→] " + target + "\n[1] Study  [2] Exam  [Enter] start  [n/p] next/prev  [r] random\n[l] history  [Esc/q] back"
+		help := "[Tab/Shift+Tab] option  [Space] toggle  [←/→] " + target + "\n[1] Study  [2] Exam  [Enter] start"
+		if m.backToBack == nil {
+			help += "  [n/p] next/prev  [r] random"
+		}
+		return help + "\n[l] history  [Esc/q] back"
 	case StateEvaluating:
 		switch {
 		case m.evalPending:
 			return ""
 		case m.launchFailed:
+			if m.backToBack != nil {
+				return "[e] try again  [Enter] briefing  [q/Esc] cancel back to back"
+			}
 			return "[e] try again  [Enter/q] back to the briefing"
 		case m.saveErr != nil:
 			return "[Enter] retry save  [e] editor  [q/Esc] discard this run"
@@ -51,8 +58,19 @@ func (m *MainModel) screenKeys() string {
 		}
 		return "[Enter/e] editor  [q/Esc] discard run"
 	case StateResults:
+		if m.backToBack != nil {
+			if m.resultDrill.ID == backToBackVect2ID {
+				return "[Enter] Game of Life briefing  [l] history  [q/Esc] cancel back to back"
+			}
+			return "[Enter] back to back summary  [l] history  [q/Esc] menu"
+		}
 		return "[Enter/q] menu  [r] retry  [n/p] next/prev\n[b] briefing  [l] history"
+	case StateBackToBackDone:
+		return "[Enter/q/Esc] menu"
 	case StateLeaderboard:
+		if m.backToBack != nil {
+			return "[←/→] category  [Tab] toggle  [Esc/q] back"
+		}
 		return "[←/→] category  [Tab] toggle\n[Enter] sprint  [n/p] next/prev  [Esc/q] back"
 	case StateStats:
 		return "[Esc/q/Enter] menu"
@@ -68,7 +86,7 @@ func (m *MainModel) screenKeys() string {
 
 func (m *MainModel) scrollable() bool {
 	switch m.state {
-	case StateBriefing, StateEvaluating, StateResults, StateLeaderboard, StateStats:
+	case StateBriefing, StateEvaluating, StateResults, StateBackToBackDone, StateLeaderboard, StateStats:
 		return true
 	}
 	return false

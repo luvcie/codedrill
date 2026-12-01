@@ -28,6 +28,8 @@ type drillItem struct {
 	groupKey  string
 	count     int
 	collapsed bool
+
+	backToBack bool
 }
 
 func (i drillItem) isGroup() bool { return i.group != "" }
@@ -57,6 +59,9 @@ func (i drillItem) Title() string {
 	if i.isAdd {
 		return "+ Add a drill"
 	}
+	if i.backToBack {
+		return strings.Repeat(" ", favoriteGutterWidth) + "▶ Rank 05: Back to Back"
+	}
 	if i.isGroup() {
 		arrow := "▾"
 		if i.collapsed {
@@ -74,6 +79,9 @@ func (i drillItem) Title() string {
 func (i drillItem) Description() string {
 	if i.isAdd {
 		return "Create a custom drill"
+	}
+	if i.backToBack {
+		return strings.Repeat(" ", favoriteGutterWidth) + "Vect2, then Game of Life"
 	}
 	if i.isGroup() {
 		if i.count == 1 {
@@ -96,6 +104,9 @@ func (i drillItem) Description() string {
 func (i drillItem) FilterValue() string {
 	if i.isAdd {
 		return "add new drill exercise create"
+	}
+	if i.backToBack {
+		return i.Title()
 	}
 	if i.isGroup() {
 		return i.group
@@ -191,6 +202,9 @@ func (m *MainModel) menuItemsFor(category string) []list.Item {
 		for _, d := range m.menuDrills(category) {
 			items = append(items, drillItem{drill: d, pb: m.history.GetPB(d.ID, storage.ExamMode), favorite: m.isFavorite(d.ID)})
 		}
+		if vect2, _ := m.backToBackDrills(); vect2 != nil && strings.EqualFold(category, "ALL") {
+			items = append(items, drillItem{backToBack: true})
+		}
 		return append(items, drillItem{isAdd: true})
 	}
 
@@ -198,6 +212,10 @@ func (m *MainModel) menuItemsFor(category string) []list.Item {
 	for _, row := range m.menuRows(category, blocks) {
 		if row.add {
 			items = append(items, drillItem{isAdd: true})
+			continue
+		}
+		if row.backToBack {
+			items = append(items, drillItem{backToBack: true})
 			continue
 		}
 		block := blocks[row.block]
@@ -298,7 +316,7 @@ func (m *MainModel) confirmDelete() {
 
 func (m *MainModel) selectedDrill() (drill.Drill, bool) {
 	it, ok := m.list.SelectedItem().(drillItem)
-	return it.drill, ok && !it.isAdd && !it.isGroup()
+	return it.drill, ok && !it.isAdd && !it.isGroup() && !it.backToBack
 }
 
 func (m *MainModel) activateSelected() tea.Cmd {
@@ -311,10 +329,11 @@ func (m *MainModel) activateSelected() tea.Cmd {
 			m.state = StateAddDrill
 			m.initForm()
 			return m.form.Init()
+		case it.backToBack:
+			m.startBackToBack()
+		default:
+			m.openBriefing(&it.drill)
 		}
-	}
-	if d, ok := m.selectedDrill(); ok {
-		m.openBriefing(&d)
 	}
 	return nil
 }

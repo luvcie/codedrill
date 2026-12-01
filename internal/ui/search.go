@@ -230,6 +230,9 @@ func titleMatches(it drillItem, highlight string) []int {
 	if it.isAdd {
 		return nil
 	}
+	if it.backToBack {
+		return matchRunes(it.Title(), highlight)
+	}
 	offset := utf8.RuneCountInString(it.favoriteGutter() + langTag(it.drill))
 	idx := matchRunes(it.drill.Title, highlight)
 	for i := range idx {
@@ -300,7 +303,11 @@ func (m *MainModel) searchHits(pattern string) [][]bool {
 		hits[t] = make([]bool, len(items))
 		for i, it := range items {
 			if di, ok := it.(drillItem); ok && !di.isAdd && !di.isGroup() {
-				hits[t][i] = drillMatches(di.drill, pattern)
+				if di.backToBack {
+					hits[t][i] = len(titleMatches(di, pattern)) > 0
+				} else {
+					hits[t][i] = drillMatches(di.drill, pattern)
+				}
 			}
 		}
 	}

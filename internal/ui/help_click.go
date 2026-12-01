@@ -9,10 +9,11 @@ import (
 )
 
 const (
-	formHelp      = "[Enter] next  [Shift+Tab] back  [Esc] cancel"
-	setupHelp     = "[Enter] retry setup\n[Esc/q] back to the briefing"
-	countdownHelp = "[Space/Enter] skip  [Esc] cancel"
-	deleteHelp    = "[y] yes  [any other key] cancel"
+	formHelp            = "[Enter] next  [Shift+Tab] back  [Esc] cancel"
+	setupHelp           = "[Enter] retry setup\n[Esc/q] back to the briefing"
+	backToBackSetupHelp = "[Enter] retry setup\n[Esc/q] cancel back to back"
+	countdownHelp       = "[Space/Enter] skip  [Esc] cancel"
+	deleteHelp          = "[y] yes  [any other key] cancel"
 )
 
 // helpPressState is a footer item that was clicked and is showing its pressed
@@ -70,6 +71,9 @@ func (m *MainModel) helpText() string {
 	case StateEditDrill:
 		return formHelp
 	case StateSetupError:
+		if m.backToBack != nil {
+			return backToBackSetupHelp
+		}
 		return setupHelp
 	case StateCountdown:
 		return countdownHelp

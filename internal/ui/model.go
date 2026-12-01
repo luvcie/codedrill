@@ -37,6 +37,7 @@ const (
 	StateMusic
 	StateFreeWorkSetup
 	StateFreeWorking
+	StateBackToBackDone
 )
 
 type countdownTickMsg struct{ id uint64 }
@@ -114,6 +115,8 @@ type MainModel struct {
 	saveErr           error
 	setupErr          error
 	prefsErr          error
+
+	backToBack *backToBackSession
 
 	resultDrill       drill.Drill
 	lastDuration      time.Duration
@@ -450,6 +453,11 @@ func (m *MainModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case StateBriefing:
 		return m, m.updateBriefing(key)
+	case StateBackToBackDone:
+		switch key.String() {
+		case "enter", "esc", "q":
+			m.cancelBackToBack()
+		}
 	case StateCountdown:
 		return m, m.updateCountdown(key)
 	case StateLeaderboard:
@@ -499,6 +507,9 @@ func (m *MainModel) updateBriefing(key tea.KeyMsg) tea.Cmd {
 	case "2":
 		m.applyBriefingPreset(mode.Exam())
 	case "n", "p":
+		if m.backToBack != nil {
+			return nil
+		}
 		delta := 1
 		if key.String() == "p" {
 			delta = -1
@@ -510,6 +521,9 @@ func (m *MainModel) updateBriefing(key tea.KeyMsg) tea.Cmd {
 			}
 		}
 	case "r":
+		if m.backToBack != nil {
+			return nil
+		}
 		if d := m.randomDrill(m.activeDrill.ID); d != nil {
 			m.activeDrill = d
 			if !m.loadBriefingOptions(d) {
@@ -519,6 +533,9 @@ func (m *MainModel) updateBriefing(key tea.KeyMsg) tea.Cmd {
 	case "l":
 		m.openLeaderboard(StateBriefing)
 	case "esc", "q":
+		if m.cancelBackToBack() {
+			return nil
+		}
 		m.state = m.previousState
 		m.previousState = StateMenu
 	}
@@ -536,8 +553,13 @@ func (m *MainModel) updateLeaderboard(key tea.KeyMsg) tea.Cmd {
 		m.leaderboardMode = (m.leaderboardMode + delta + len(categories)) % len(categories)
 		m.scrollOffset = 0
 	case "enter", " ", "s":
-		return m.triggerSprintStart()
+		if m.backToBack == nil {
+			return m.triggerSprintStart()
+		}
 	case "n", "p":
+		if m.backToBack != nil {
+			return nil
+		}
 		delta := 1
 		if key.String() == "p" {
 			delta = -1

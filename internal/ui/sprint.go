@@ -71,7 +71,9 @@ func (m *MainModel) onCountdownTick(msg countdownTickMsg) tea.Cmd {
 func (m *MainModel) updateCountdown(key tea.KeyMsg) tea.Cmd {
 	switch key.String() {
 	case "esc", "q":
-		m.state = StateBriefing
+		if !m.cancelBackToBack() {
+			m.state = StateBriefing
+		}
 	case "enter", " ":
 		return m.launchSprintSession()
 	}
@@ -107,7 +109,9 @@ func (m *MainModel) updateSetupError(key tea.KeyMsg) tea.Cmd {
 	case "esc", "q":
 		m.setupErr = nil
 		m.prefsErr = nil
-		m.state = StateBriefing
+		if !m.cancelBackToBack() {
+			m.state = StateBriefing
+		}
 	}
 	return nil
 }
@@ -148,6 +152,9 @@ func (m *MainModel) onSprintFinished(msg sprintFinishedMsg) tea.Cmd {
 	if msg.zellij && m.session != nil && m.session.BackRequested() {
 		m.endSession()
 		m.accumulatedTime = 0
+		if m.cancelBackToBack() {
+			return nil
+		}
 		m.briefingReference = m.runReference
 		m.setBriefingOptions(m.activeDrill, m.runMode)
 		m.previousState = StateMenu
@@ -242,13 +249,16 @@ func (m *MainModel) updateEvaluating(key tea.KeyMsg) tea.Cmd {
 		return m.startOrResumeSprint()
 	case m.launchFailed && (finish || k == "q" || k == "esc"):
 		m.endSession()
-		m.state = StateBriefing
+		if finish || !m.cancelBackToBack() {
+			m.state = StateBriefing
+		}
 	case finish && verdict.Passed:
 		return m.recordPass()
 	case finish:
 		return m.startOrResumeSprint()
 	case k == "q" || k == "esc":
 		m.endSession()
+		m.cancelBackToBack()
 		m.state = StateMenu
 	}
 	return nil
@@ -284,6 +294,13 @@ func (m *MainModel) recordPass() tea.Cmd {
 	m.levelInfo = storage.GetLevelInfo(m.history.GetTotalXP())
 	m.leveledUp = m.levelInfo.Level > oldLevel
 	m.resultReview = m.evalReview
+	if s := m.backToBack; s != nil {
+		if d.ID == backToBackVect2ID {
+			s.vect2Time = m.lastDuration
+		} else {
+			s.lifeTime = m.lastDuration
+		}
+	}
 
 	if grade, _ := CalculateGrade(m.lastDuration, d); isPB || m.leveledUp || firstDailyClear || isSpeedGrade(grade) {
 		storage.RingChime()
@@ -294,6 +311,18 @@ func (m *MainModel) recordPass() tea.Cmd {
 }
 
 func (m *MainModel) updateResults(key tea.KeyMsg) tea.Cmd {
+	if m.backToBack != nil {
+		switch key.String() {
+		case "enter":
+			m.advanceBackToBack()
+			return nil
+		case "q", "esc":
+			m.cancelBackToBack()
+			return nil
+		case "r", "n", "p", "b":
+			return nil
+		}
+	}
 	switch key.String() {
 	case "v":
 		m.openReferenceDiff()

@@ -94,7 +94,7 @@ func (m *MainModel) beginMenuPress(x, y int) tea.Cmd {
 		pointerX: x, pointerY: y,
 		wasSelected: wasSelected, target: -1,
 	}
-	if !item.isAdd && m.reorderableCategory(m.categoryFilter) {
+	if !item.isAdd && !item.backToBack && m.reorderableCategory(m.categoryFilter) {
 		blocks := m.menuBlocks(m.categoryFilter)
 		if row, ok := m.menuRowForIndex(idx, blocks); ok {
 			p.canDrag = true
@@ -240,7 +240,7 @@ func (m *MainModel) dragTarget(p *menuPress, x, y int) (int, menuRow, bool) {
 	}
 	blocks := m.menuBlocks(m.categoryFilter)
 	row, ok := m.menuRowForIndex(idx, blocks)
-	if !ok {
+	if !ok || row.backToBack {
 		return 0, menuRow{}, false
 	}
 
@@ -322,7 +322,7 @@ func (m *MainModel) keyboardMenuMove(delta int) tea.Cmd {
 	}
 	idx := m.list.Index()
 	item, ok := m.list.Items()[idx].(drillItem)
-	if !ok || item.isAdd {
+	if !ok || item.isAdd || item.backToBack {
 		return nil
 	}
 	blocks := m.menuBlocks(m.categoryFilter)

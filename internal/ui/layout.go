@@ -176,16 +176,19 @@ func blocksToLayout(blocks []menuBlock) []storage.LayoutBlock {
 // menuRow says where a rendered list row sits in the block tree. child is -1
 // for a group header, a loose drill or the add row.
 type menuRow struct {
-	block int
-	child int
-	group bool
-	add   bool
+	block      int
+	child      int
+	group      bool
+	add        bool
+	backToBack bool
 }
 
 func (m *MainModel) menuRows(category string, blocks []menuBlock) []menuRow {
 	var favorites, rows []menuRow
+	vect2, _ := m.backToBackDrills()
 	for bi, block := range blocks {
 		if block.isGroup() {
+			rank05 := vect2 != nil && strings.EqualFold(category, "42") && strings.EqualFold(block.group, "rank 5")
 			var children []menuRow
 			for ci, d := range block.drills {
 				row := menuRow{block: bi, child: ci, group: true}
@@ -195,11 +198,14 @@ func (m *MainModel) menuRows(category string, blocks []menuBlock) []menuRow {
 					children = append(children, row)
 				}
 			}
-			if len(children) > 0 {
+			if len(children) > 0 || rank05 {
 				rows = append(rows, menuRow{block: bi, child: -1, group: true})
 				if !m.groupCollapsed(groupKey(category, block.group)) {
 					rows = append(rows, children...)
 				}
+			}
+			if rank05 {
+				rows = append(rows, menuRow{block: bi, child: -1, backToBack: true})
 			}
 			continue
 		}

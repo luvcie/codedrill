@@ -48,6 +48,8 @@ func (m *MainModel) contentView() string {
 		return m.viewEvaluating()
 	case StateResults:
 		return m.viewResults()
+	case StateBackToBackDone:
+		return m.viewBackToBackDone()
 	case StateSettings:
 		return m.viewSettings()
 	case StateTypingSounds:
@@ -65,6 +67,12 @@ func (m *MainModel) wrap(s string) string {
 func (m *MainModel) activeTitle() string {
 	if m.activeDrill == nil {
 		return ""
+	}
+	if m.backToBack != nil {
+		if m.activeDrill.ID == backToBackVect2ID {
+			return m.activeDrill.Title + " · back to back 1/2"
+		}
+		return m.activeDrill.Title + " · back to back 2/2"
 	}
 	return m.activeDrill.Title
 }
@@ -101,15 +109,16 @@ func (m *MainModel) viewCountdown() string {
 
 func (m *MainModel) viewSetupError() string {
 	w, _ := m.screenSize()
+	help := m.helpText()
 	if m.prefsErr != nil {
 		header := m.screenHeader(joinContext(m.activeTitle(), "preferences unavailable"))
 		body := m.wrap(indentLines("The sprint has not started because this drill's preferences could not be read.\n\n" +
 			DangerStyle.Render(m.prefsErr.Error()) + "\n\nFix or remove the preferences file, then retry."))
-		return header + "\n\n" + body + "\n\n" + m.renderHelpNow(setupHelp, w)
+		return header + "\n\n" + body + "\n\n" + m.renderHelpNow(help, w)
 	}
 	header := m.screenHeader(joinContext(m.activeTitle(), "workspace setup failed"))
 	body := m.wrap(indentLines("The sprint has not started.\n\n" + DangerStyle.Render(m.setupErr.Error())))
-	return header + "\n\n" + body + "\n\n" + m.renderHelpNow(setupHelp, w)
+	return header + "\n\n" + body + "\n\n" + m.renderHelpNow(help, w)
 }
 
 func (m *MainModel) viewBriefing() string {
@@ -120,7 +129,7 @@ func (m *MainModel) viewBriefing() string {
 		grade, _ := CalculateGrade(best, *d)
 		pb = fmt.Sprintf("PB %s (%s)", storage.FormatDuration(best), grade)
 	}
-	context := []string{d.Title, strings.ToUpper(d.Language), strings.ToLower(d.Difficulty), pb}
+	context := []string{m.activeTitle(), strings.ToUpper(d.Language), strings.ToLower(d.Difficulty), pb}
 	if d.AutoSubmit {
 		context = append(context, "auto-submit on")
 	}
