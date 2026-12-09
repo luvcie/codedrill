@@ -22,7 +22,7 @@ import (
 	"github.com/luvcie/codedrill/internal/ui"
 )
 
-const Version = "0.8.0"
+const Version = "0.8.1"
 
 const helpText = `codedrill - terminal speedrun drill tool for code & algorithms
 
