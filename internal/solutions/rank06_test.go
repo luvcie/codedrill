@@ -14,7 +14,7 @@ func TestRank06ReferenceAndOverride(t *testing.T) {
 		t.Fatalf("built-in rank 6 reference unavailable: %+v, %v", source, err)
 	}
 	data, err := source.Files[0].Read()
-	if err != nil || !strings.Contains(string(data), "void notify_other(int author, char *str)") {
+	if err != nil || !strings.Contains(string(data), "void notifyOther(int author, char *str)") {
 		t.Fatalf("unexpected built-in rank 6 reference content: %v", err)
 	}
 
