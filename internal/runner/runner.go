@@ -62,6 +62,9 @@ const backMarker = ".codedrill-back"
 // languages.toml that gives each drill language an empty language-servers list.
 const helixDir = ".helix"
 
+// starterDir stores per-file starter baselines for diff/reset and untouched-work checks.
+const starterDir = ".codedrill-starter"
+
 // shortcut: only the languages the built-in drills use, add a name here when a
 // drill needs another language.
 var noLintLanguages = []string{"c", "cpp", "go", "python"}
@@ -69,13 +72,17 @@ var noLintLanguages = []string{"c", "cpp", "go", "python"}
 var helperFiles = []string{
 	"pace", "p", "run", "t", "submit", "s", "back", "info", "i", "diff", "d", "match", "m", "volume", "v",
 	"start-editor.sh", "start-terminal.sh", "layout.kdl",
-	".sprint_start", ".starter_code", editorShimDir, helixDir, ".codedrill-music.sock", backMarker,
+	".sprint_start", ".starter_code", starterDir, editorShimDir, helixDir, ".codedrill-music.sock", backMarker,
 }
 
 const defaultLogoRGB = "127;160;90"
 
 func NewSessionWithOptions(d drill.Drill, pb time.Duration, logoRGB string, opts Options) (_ *Session, err error) {
 	required, optional, err := d.StudentPaths()
+	if err != nil {
+		return nil, err
+	}
+	starterFiles, err := d.StarterFileMap()
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +122,11 @@ func NewSessionWithOptions(d drill.Drill, pb time.Duration, logoRGB string, opts
 	}
 
 	for _, name := range required {
-		if err := writeWorkspaceFile(tempDir, name, nil, 0644); err != nil {
+		var content []byte
+		if starter, ok := starterFiles[name]; ok {
+			content = []byte(starter)
+		}
+		if err := writeWorkspaceFile(tempDir, name, content, 0644); err != nil {
 			return nil, fmt.Errorf("create student file: %w", err)
 		}
 	}
@@ -342,6 +353,7 @@ fi
 
 // The workspace is on PATH, so a bare "diff" would call this script again.
 const diffBody = `STARTER=.starter_code
+STARTER_DIR=` + starterDir + `
 
 find_bin() {
   local p
@@ -352,9 +364,13 @@ find_bin() {
 
 case "$1" in
   -r|--reset|reset)
+    baseline="empty"
+    if [ -d "$STARTER_DIR" ]; then
+      baseline="starter"
+    fi
     resp=y
     if [ "$2" != "-y" ]; then
-      read -r -p "Reset all student files to the empty baseline? [y/N] " resp
+      read -r -p "Reset all student files to the $baseline baseline? [y/N] " resp
     fi
     case "$resp" in
       [yY]|[yY][eE][sS])
@@ -374,12 +390,17 @@ case "$1" in
           fi
         done
         for file in "${STUDENT_FILES[@]}"; do
-          rm -f -- "$file" && mkdir -p -- "$(dirname -- "$file")" && : > "$file" || exit 1
+          rm -f -- "$file" && mkdir -p -- "$(dirname -- "$file")" || exit 1
+          if [ -f "$STARTER_DIR/$file" ]; then
+            cp -- "$STARTER_DIR/$file" "$file" || exit 1
+          else
+            : > "$file" || exit 1
+          fi
         done
         for file in "${OPTIONAL_STUDENT_FILES[@]}"; do
           rm -f -- "$file" || exit 1
         done
-        echo "Reset student files to the empty baseline."
+        echo "Reset student files to the $baseline baseline."
         ;;
       *) echo "Cancelled." ;;
     esac
@@ -555,6 +576,14 @@ func (s *Session) writeHelpers() error {
 	if err != nil {
 		return err
 	}
+	starterFiles, err := d.StarterFileMap()
+	if err != nil {
+		return err
+	}
+	var entryStarter []byte
+	if content, ok := starterFiles[filepath.Clean(s.EntryFile)]; ok {
+		entryStarter = []byte(content)
+	}
 	studentFiles := shellArray("STUDENT_FILES", required) + shellArray("OPTIONAL_STUDENT_FILES", optional)
 	targets := drill.RankTargets(d)
 	var paceTargets []string
@@ -614,7 +643,7 @@ func (s *Session) writeHelpers() error {
 	}
 	files := []helperFile{
 		{".sprint_start", []byte(strconv.FormatInt(s.StartTime.UnixMilli(), 10)), 0644},
-		{".starter_code", nil, 0644},
+		{".starter_code", entryStarter, 0644},
 		{"pace", script(paceBody, "RANK_TARGETS", strings.Join(paceTargets, " "), "TOP_MS", ms(top.Time), "TOP_RANK", top.Rank, "PB_MS", ms(s.pb)), 0755},
 		{"run", script(runBody, "TEST_CMD", s.resolveRunCommand()), 0755},
 		{"submit", script(submitBody), 0755}, {"info", script(infoBody, "TITLE", title), 0755},
@@ -643,6 +672,11 @@ exec "$CODEDRILL" volume "$@"`, "CODEDRILL", executablePath(), "MUSIC_SOCKET", s
 
 	for _, f := range files {
 		if err := os.WriteFile(filepath.Join(ws, f.name), f.data, f.mode); err != nil {
+			return err
+		}
+	}
+	for name, content := range starterFiles {
+		if err := writeWorkspaceFile(filepath.Join(ws, starterDir), name, []byte(content), 0644); err != nil {
 			return err
 		}
 	}
@@ -842,7 +876,7 @@ func (s *Session) resolveRunCommand() string {
 	}
 	check, end := "", ""
 	category := drill.CategoryOf(d)
-	if d.IsPreset && (category == "42/rank 5" || strings.HasPrefix(category, "42/Exam ")) {
+	if d.IsPreset && (strings.HasPrefix(category, "42/rank ") || strings.HasPrefix(category, "42/Exam ")) {
 		compiler, language := "gcc", "c"
 		if strings.EqualFold(d.Language, "cpp") {
 			compiler, language = "g++", "c++"
@@ -853,6 +887,9 @@ func (s *Session) resolveRunCommand() string {
 	return check + shellArray("CODEDRILL_STUDENT_FILES", append(required, optional...)) + `codedrill_has_work=0
 for codedrill_student_file in "${CODEDRILL_STUDENT_FILES[@]}"; do
   if [ -f "$codedrill_student_file" ] && grep -q '[^[:space:]]' -- "$codedrill_student_file"; then
+    if [ -f "` + starterDir + `/$codedrill_student_file" ] && cmp -s -- "` + starterDir + `/$codedrill_student_file" "$codedrill_student_file"; then
+      continue
+    fi
     codedrill_has_work=1
     break
   fi

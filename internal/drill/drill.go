@@ -31,6 +31,7 @@ type Drill struct {
 	TestCommand          string            `json:"test_command"`
 	AutoSubmit           bool              `json:"auto_submit"`
 	ExtraFiles           map[string]string `json:"extra_files,omitempty"`
+	StarterFiles         map[string]string `json:"starter_files,omitempty"`
 	StudentFiles         []string          `json:"student_files,omitempty"`
 	OptionalStudentFiles []string          `json:"optional_student_files,omitempty"`
 
@@ -50,7 +51,7 @@ func CategoryOf(d Drill) string {
 	return "Custom"
 }
 
-// NormalizeCategory trims category paths and keeps rank 5's spelling consistent.
+// NormalizeCategory trims category paths and keeps rank 5/6 spelling consistent.
 // Old "42 Exam" and "42 Exam NN" names map onto the current 42 category.
 func NormalizeCategory(category string) string {
 	c := strings.TrimSpace(category)
@@ -67,6 +68,8 @@ func NormalizeCategory(category string) string {
 			return parent
 		case parent == "42" && strings.EqualFold(sub, "rank 5"):
 			return "42/rank 5"
+		case parent == "42" && strings.EqualFold(sub, "rank 6"):
+			return "42/rank 6"
 		default:
 			return parent + CategorySeparator + sub
 		}
@@ -188,39 +191,58 @@ func LoadBuiltins() ([]Drill, error) {
 	if err := json.Unmarshal(presetsJSON, &drills); err != nil {
 		return nil, fmt.Errorf("built-in drills: %w", err)
 	}
-	entries, err := fs.ReadDir(exercises.Files, "rank05")
-	if err != nil {
-		return nil, err
-	}
-	for _, entry := range entries {
-		root := "rank05/" + entry.Name()
-		data, err := exercises.Files.ReadFile(root + "/drill.json")
+	for _, rankDir := range []string{"rank05", "rank06"} {
+		entries, err := fs.ReadDir(exercises.Files, rankDir)
 		if err != nil {
 			return nil, err
 		}
-		var d Drill
-		if err := json.Unmarshal(data, &d); err != nil {
-			return nil, fmt.Errorf("%s: %w", root, err)
-		}
-		statement, err := exercises.Files.ReadFile(root + "/statement.md")
-		if err != nil {
-			return nil, err
-		}
-		d.Description = string(statement)
-		d.ExtraFiles = make(map[string]string)
-		if err := fs.WalkDir(exercises.Files, root+"/resources", func(path string, e fs.DirEntry, err error) error {
-			if err != nil || e.IsDir() {
+		for _, entry := range entries {
+			root := rankDir + "/" + entry.Name()
+			data, err := exercises.Files.ReadFile(root + "/drill.json")
+			if err != nil {
+				return nil, err
+			}
+			var d Drill
+			if err := json.Unmarshal(data, &d); err != nil {
+				return nil, fmt.Errorf("%s: %w", root, err)
+			}
+			statement, err := exercises.Files.ReadFile(root + "/statement.md")
+			if err != nil {
+				return nil, err
+			}
+			d.Description = string(statement)
+			d.ExtraFiles = make(map[string]string)
+			if err := fs.WalkDir(exercises.Files, root+"/resources", func(path string, e fs.DirEntry, err error) error {
+				if err != nil || e.IsDir() {
+					return err
+				}
+				content, err := exercises.Files.ReadFile(path)
+				if err == nil {
+					d.ExtraFiles[strings.TrimPrefix(path, root+"/resources/")] = string(content)
+				}
 				return err
+			}); err != nil {
+				return nil, err
 			}
-			content, err := exercises.Files.ReadFile(path)
-			if err == nil {
-				d.ExtraFiles[strings.TrimPrefix(path, root+"/resources/")] = string(content)
+			if _, err := fs.Stat(exercises.Files, root+"/starter"); err == nil {
+				d.StarterFiles = make(map[string]string)
+				if err := fs.WalkDir(exercises.Files, root+"/starter", func(path string, e fs.DirEntry, err error) error {
+					if err != nil || e.IsDir() {
+						return err
+					}
+					content, err := exercises.Files.ReadFile(path)
+					if err == nil {
+						d.StarterFiles[strings.TrimPrefix(path, root+"/starter/")] = string(content)
+					}
+					return err
+				}); err != nil {
+					return nil, err
+				}
+			} else if !errors.Is(err, fs.ErrNotExist) {
+				return nil, err
 			}
-			return err
-		}); err != nil {
-			return nil, err
+			drills = append(drills, d)
 		}
-		drills = append(drills, d)
 	}
 	for i := range drills {
 		drills[i].IsPreset = true
@@ -446,8 +468,11 @@ func SaveDrill(d Drill) error {
 	if d.EntryFile != "" && !filepath.IsLocal(d.EntryFile) {
 		return fmt.Errorf("entry file %q must be a relative path inside the drill", d.EntryFile)
 	}
-	if d.EntryFile != "" || len(d.StudentFiles)+len(d.OptionalStudentFiles) > 0 {
+	if d.EntryFile != "" || len(d.StudentFiles)+len(d.OptionalStudentFiles)+len(d.StarterFiles) > 0 {
 		if _, _, err := d.StudentPaths(); err != nil {
+			return err
+		}
+		if _, err := d.StarterFileMap(); err != nil {
 			return err
 		}
 	}

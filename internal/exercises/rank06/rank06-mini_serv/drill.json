@@ -1,0 +1,12 @@
+{
+  "id": "rank06-mini_serv",
+  "title": "mini_serv",
+  "category": "42/rank 6",
+  "language": "c",
+  "difficulty": "hard",
+  "entry_file": "mini_serv.c",
+  "student_files": [
+    "mini_serv.c"
+  ],
+  "test_command": "gcc mini_serv.c -o mini_serv && python3 test_mini_serv.py"
+}

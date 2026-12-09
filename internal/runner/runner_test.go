@@ -314,15 +314,16 @@ func TestAllPresetsWorkspaceSetup(t *testing.T) {
 				t.Errorf("workspace missing for drill %s", d.ID)
 			}
 
+			wantStarter, _ := d.StarterContent(d.EntryFile)
 			entryPath := filepath.Join(sess.Workspace, d.EntryFile)
 			content, err := os.ReadFile(entryPath)
-			if err != nil || len(content) != 0 {
+			if err != nil || string(content) != wantStarter {
 				t.Errorf("entry file missing or content mismatch for drill %s", d.ID)
 			}
 
 			starterPath := filepath.Join(sess.Workspace, ".starter_code")
 			starterContent, err := os.ReadFile(starterPath)
-			if err != nil || len(starterContent) != 0 {
+			if err != nil || string(starterContent) != wantStarter {
 				t.Errorf(".starter_code missing or mismatch for drill %s", d.ID)
 			}
 

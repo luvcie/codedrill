@@ -17,13 +17,14 @@ func newMenuTestModel(t *testing.T) *MainModel {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	// These row/order fixtures use the original flat preset list. The embedded
-	// rank 5 group is exercised separately in TestRank05MenuAndBriefing.
+	// rank 5 and rank 6 groups are exercised separately in TestRank05MenuAndBriefing
+	// and TestRank06MenuAndBriefing.
 	drills, err := drill.LoadDrills()
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, d := range drills {
-		if d.IsPreset && strings.HasPrefix(d.ID, "rank05-") {
+		if d.IsPreset && (strings.HasPrefix(d.ID, "rank05-") || strings.HasPrefix(d.ID, "rank06-")) {
 			if _, _, err := drill.RemoveDrill(d.ID); err != nil {
 				t.Fatal(err)
 			}

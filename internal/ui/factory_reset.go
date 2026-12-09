@@ -48,9 +48,9 @@ func (m *MainModel) advanceFactoryReset() tea.Cmd {
 }
 
 func checkResetBuiltins(builtins []drill.Drill) error {
-	for _, name := range []string{"bigint", "bsq", "life", "polyset", "vect2"} {
-		if d := drill.Find(builtins, "rank05-"+name); d == nil || !d.IsPreset {
-			return fmt.Errorf("nothing reset: this executable is missing the built-in rank 5 %s drill", name)
+	for _, id := range []string{"rank05-bigint", "rank05-bsq", "rank05-life", "rank05-polyset", "rank05-vect2", "rank06-mini_serv"} {
+		if d := drill.Find(builtins, id); d == nil || !d.IsPreset {
+			return fmt.Errorf("nothing reset: this executable is missing the built-in %s drill", id)
 		}
 	}
 	return nil

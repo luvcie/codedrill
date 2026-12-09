@@ -87,22 +87,32 @@ func ResolveVariant(drillID, drillDir string, variant Variant) (*Source, error) 
 		return fromOverlay, nil
 	}
 	if drillDir == "" {
-		root := "rank05/" + drillID + "/solution"
+		suffix := "/solution"
 		if drillID == "rank05-vect2" {
 			switch variant {
 			case HeaderOnly:
 			case SplitFiles:
-				root += "-split"
+				suffix = "/solution-split"
 			default:
 				return nil, fmt.Errorf("unknown vect2 reference %q", variant)
 			}
 		}
-		entries, err := fs.ReadDir(exercises.Files, root)
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil, nil
+		var root string
+		var entries []fs.DirEntry
+		for _, rankDir := range []string{"rank05", "rank06"} {
+			candidate := rankDir + "/" + drillID + suffix
+			dirEntries, err := fs.ReadDir(exercises.Files, candidate)
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			if err != nil {
+				return nil, err
+			}
+			root, entries = candidate, dirEntries
+			break
 		}
-		if err != nil {
-			return nil, err
+		if root == "" {
+			return nil, nil
 		}
 		src := &Source{Dir: "built-in"}
 		for _, entry := range entries {
