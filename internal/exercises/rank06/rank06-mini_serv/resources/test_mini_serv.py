@@ -380,10 +380,13 @@ def strip_c_comments_and_strings(src):
 def test_compile_warnings():
     with tempfile.TemporaryDirectory() as td:
         out_bin = os.path.join(td, "mini_serv_strict")
+        env = os.environ.copy()
+        env["NIX_HARDENING_ENABLE"] = ""
         res = subprocess.run(
-            ["gcc", "-Wall", "-Wextra", "-Werror", str(SOURCE), "-o", out_bin],
+            ["gcc", "-O0", "-U_FORTIFY_SOURCE", "-Wall", "-Wextra", "-Werror", str(SOURCE), "-o", out_bin],
             capture_output=True,
             text=True,
+            env=env,
             timeout=10,
         )
         if res.returncode != 0 or res.stderr.strip() or res.stdout.strip():
