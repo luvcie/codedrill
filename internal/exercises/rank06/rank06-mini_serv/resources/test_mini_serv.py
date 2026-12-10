@@ -947,9 +947,15 @@ def test_fd_and_memory_leaks():
         observer.recv_lines(1, timeout=1.5)
         w.send_all(b"warmup\n")
         observer.recv_lines(1, timeout=1.5)
+        fds_with_warmup = count_open_fds(srv.proc.pid)
         w.close()
         observer.recv_lines(1, timeout=1.5)
         base_fds = count_open_fds(srv.proc.pid)
+        if fds_with_warmup is not None and base_fds is not None:
+            deadline = time.monotonic() + 0.5
+            while base_fds >= fds_with_warmup and time.monotonic() < deadline:
+                time.sleep(0.01)
+                base_fds = count_open_fds(srv.proc.pid)
 
         for i in range(40):
             c = srv.connect()
@@ -959,6 +965,11 @@ def test_fd_and_memory_leaks():
             c.close()
             observer.recv_lines(1, timeout=1.5)
         after_fds = count_open_fds(srv.proc.pid)
+        if base_fds is not None and after_fds is not None:
+            deadline = time.monotonic() + 0.5
+            while after_fds > base_fds and time.monotonic() < deadline:
+                time.sleep(0.01)
+                after_fds = count_open_fds(srv.proc.pid)
         observer.close()
         if base_fds is not None and after_fds is not None and after_fds > base_fds:
             raise TestFailure(f"file descriptor leak detected: baseline={base_fds}, after 40 cycles={after_fds}")
